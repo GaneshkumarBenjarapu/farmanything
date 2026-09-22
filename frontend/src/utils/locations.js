@@ -1,0 +1,22 @@
+export const SUPPORTED_LOCATIONS = [
+  { state: "Punjab", district: "Ludhiana" },
+  { state: "Punjab", district: "Amritsar" },
+  { state: "Haryana", district: "Karnal" },
+  { state: "Uttar Pradesh", district: "Meerut" },
+  { state: "Uttar Pradesh", district: "Kanpur Dehat" },
+  { state: "Madhya Pradesh", district: "Indore" },
+  { state: "Madhya Pradesh", district: "Bhopal" },
+  { state: "Maharashtra", district: "Nashik" },
+  { state: "Maharashtra", district: "Pune" },
+  { state: "Karnataka", district: "Belagavi" },
+  { state: "Karnataka", district: "Mysuru" },
+  { state: "Andhra Pradesh", district: "Guntur" },
+  { state: "Telangana", district: "Nalgonda" },
+  { state: "Tamil Nadu", district: "Thanjavur" },
+  { state: "Tamil Nadu", district: "Coimbatore" },
+  { state: "Rajasthan", district: "Sriganganagar" },
+  { state: "Rajasthan", district: "Kota" },
+  { state: "Bihar", district: "Patna" },
+  { state: "Bihar", district: "Muzaffarpur" },
+  { state: "Gujarat", district: "Rajkot" }
+];
