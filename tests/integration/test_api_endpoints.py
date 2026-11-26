@@ -79,3 +79,24 @@ def test_feedback_endpoint():
     assert response.status_code == 200
     data = response.json()
     assert data["success"] is True
+
+
+def test_soil_health_sample_endpoint():
+    response = client.get("/api/v1/soil-health/sample")
+    assert response.status_code == 200
+    data = response.json()
+    assert data["status"] == "success"
+    assert "extracted_data" in data
+    assert data["extracted_data"]["nitrogen"] > 0
+    assert data["extracted_data"]["ph"] > 0
+
+
+def test_soil_health_extract_endpoint():
+    fake_file = ("card.jpg", b"fake_image_bytes", "image/jpeg")
+    response = client.post("/api/v1/soil-health/extract", files={"file": fake_file})
+    assert response.status_code == 200
+    data = response.json()
+    assert data["status"] == "success"
+    assert "extracted_data" in data
+    assert data["extracted_data"]["nitrogen"] > 0
+

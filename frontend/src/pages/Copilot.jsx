@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import axios from 'axios';
+import api from '../utils/api';
 import { Send, User, Bot, Leaf } from 'lucide-react';
 import { useGlobal } from '../context/GlobalContext';
 import { t } from '../utils/translations';
@@ -20,8 +20,8 @@ export default function Copilot() {
     setLoading(true);
 
     try {
-      const res = await axios.post(
-        'http://localhost:8000/api/v1/chat', 
+      const res = await api.post(
+        '/chat', 
         {
           conversation_id: "demo_session",
           message: { role: "user", content: userMsg },

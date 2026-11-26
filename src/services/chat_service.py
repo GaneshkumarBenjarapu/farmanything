@@ -61,12 +61,22 @@ class ChatOrchestrationService:
         )
 
         # 2. Build initial state for Agent Orchestrator
+        ctx_dict = {}
+        if request.context_override:
+            if hasattr(request.context_override, "model_dump"):
+                ctx_dict = request.context_override.model_dump(exclude_none=True)
+            elif hasattr(request.context_override, "dict"):
+                ctx_dict = request.context_override.dict(exclude_none=True)
+            elif isinstance(request.context_override, dict):
+                ctx_dict = {k: v for k, v in request.context_override.items() if v is not None}
+
         initial_state = {
             "session_id": session_id,
             "farmer_id": farmer_id,
             "user_query": user_query,
             "preferred_language": preferred_language,
             "farmer_profile": wm.farmer_profile,
+            "context_override": ctx_dict,
             "latency_metrics": {},
         }
 
@@ -163,5 +173,14 @@ class ChatOrchestrationService:
             query=request.message.content,
         )
 
-        async for chunk in llm.generate_stream(prompt=user_prompt, system_prompt=sys_prompt):
-            yield chunk
+        try:
+            async for chunk in llm.generate_stream(prompt=user_prompt, system_prompt=sys_prompt):
+                yield chunk
+        except Exception as exc:
+            logger.warning(f"LLM streaming failed: {exc}. Yielding graceful fallback tokens.")
+            fallback_text = (
+                "नमस्ते! मैं आपका संपूर्ण किसान सहायक हूँ। "
+                "वर्तमान में ऑफ़लाइन मोड सक्रिय है। आप मंडी भाव, मौसम और फसल सलाह सीधे टैब से भी देख सकते हैं।"
+            )
+            for word in fallback_text.split(" "):
+                yield word + " "

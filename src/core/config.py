@@ -27,7 +27,8 @@ class Settings(BaseSettings):
     PRIMARY_LLM_PROVIDER: str = "openai-compatible"
     PRIMARY_LLM_BASE_URL: str = "https://api.openai.com/v1"
     PRIMARY_LLM_API_KEY: str = "mock-llm-key"
-    PRIMARY_LLM_MODEL: str = "gpt-4o-mini"
+    PRIMARY_LLM_MODEL: str = "qwen/qwen3.8-27b"
+    VISION_LLM_MODEL: str = "qwen/qwen3.8-27b"
     LLM_TEMPERATURE: float = 0.2
     LLM_MAX_TOKENS: int = 1024
 
@@ -57,6 +58,19 @@ class Settings(BaseSettings):
     WEATHER_API_KEY: Optional[str] = None
     MANDI_PRICE_API_URL: str = "https://api.agmarknet.gov.in/v1/prices"
     MANDI_PRICE_API_KEY: Optional[str] = None
+
+    # Official Data.gov.in AGMARKNET Mandi Price API
+    DATA_GOV_API_KEY: Optional[str] = None
+    DATA_GOV_MANDI_RESOURCE_ID: str = "9ef84268-d588-465a-a308-a864a43d0070"
+    DATA_GOV_BASE_URL: str = "https://api.data.gov.in/resource"
+
+    # SMTP Email Settings (for OTP delivery)
+    SMTP_HOST: str = "smtp.gmail.com"
+    SMTP_PORT: int = 587
+    SMTP_USER: Optional[str] = None
+    SMTP_PASSWORD: Optional[str] = None
+    SMTP_FROM_EMAIL: Optional[str] = "noreply@farmanything.ai"
+    SMTP_TLS: bool = True
 
     model_config = SettingsConfigDict(
         env_file=".env",

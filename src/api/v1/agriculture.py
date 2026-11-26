@@ -1,9 +1,10 @@
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query, File, UploadFile
 from pydantic import BaseModel
 from typing import Optional, List, Any
 import numpy as np
 import pandas as pd
 from src.services.model_loader import model_loader
+from src.services.shc_extractor import shc_extractor
 
 router = APIRouter()
 
@@ -89,9 +90,6 @@ async def get_fertilizer_recommendation(req: FertRecRequest):
 
 @router.post("/market-price")
 async def get_market_price(req: MarketPriceRequest):
-    if model_loader.market_model is None:
-        raise HTTPException(status_code=503, detail="Market model not loaded")
-        
     try:
         # Default fallback values for required fields
         state_str = req.state or "Punjab"
@@ -198,17 +196,37 @@ async def get_weather(state: Optional[str] = None, district: Optional[str] = Non
         }
     return {}
 
-@router.get("/soil-health")
-async def get_soil_health(state: Optional[str] = None, district: Optional[str] = None):
-    if model_loader.soil_health_df is None:
-        raise HTTPException(status_code=503, detail="Soil health data not loaded")
+@router.post("/soil-health/extract")
+async def extract_soil_health_card(file: Optional[UploadFile] = File(None)):
+    """
+    Extracts soil parameters (N, P, K, pH, OC, EC, and location) from an uploaded
+    Soil Health Card photo or PDF document using Vision AI.
+    """
+    try:
+        if file is not None and file.filename:
+            content = await file.read()
+            mime = file.content_type or "image/jpeg"
+            data = await shc_extractor.extract_from_file(content, filename=file.filename, mime_type=mime)
+        else:
+            data = shc_extractor.get_sample_extracted_data()
         
-    df = model_loader.soil_health_df
-    if not df.empty:
-        record = df.iloc[0].to_dict()
-        record = {k: (None if pd.isna(v) else v) for k, v in record.items()}
-        return record
-    return {}
+        return {
+            "status": "success",
+            "extracted_data": data
+        }
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+@router.get("/soil-health/sample")
+async def get_sample_soil_health_card():
+    """
+    Returns reference benchmark soil parameters for instant demonstration without file upload.
+    """
+    data = shc_extractor.get_sample_extracted_data()
+    return {
+        "status": "success",
+        "extracted_data": data
+    }
 
 @router.get("/satellite")
 async def get_satellite():

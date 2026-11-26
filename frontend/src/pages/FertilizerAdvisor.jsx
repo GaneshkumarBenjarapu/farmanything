@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Droplets } from 'lucide-react';
-import axios from 'axios';
+import api from '../utils/api';
 import { useGlobal } from '../context/GlobalContext';
 import { t } from '../utils/translations';
 
@@ -42,7 +42,7 @@ export default function FertilizerAdvisor() {
     setError(null);
     setResult(null);
     try {
-      const res = await axios.post('http://localhost:8000/api/v1/fertilizer-recommendation', formData);
+      const res = await api.post('/fertilizer-recommendation', formData);
       setResult(res.data);
     } catch (err) {
       console.error(err);

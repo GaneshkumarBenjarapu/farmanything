@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import axios from 'axios';
+import api from '../utils/api';
 import { Leaf, AlertCircle } from 'lucide-react';
 import { useGlobal } from '../context/GlobalContext';
 
@@ -38,7 +38,7 @@ export default function CropRec() {
     setResult(null);
     
     try {
-      const res = await axios.post('http://localhost:8000/api/v1/crop-recommendation', formData);
+      const res = await api.post('/crop-recommendation', formData);
       setResult(res.data);
     } catch (err) {
       console.error(err);

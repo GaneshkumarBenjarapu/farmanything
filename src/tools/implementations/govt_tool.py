@@ -39,6 +39,34 @@ class GovernmentSchemesTool(BaseTool):
                 source="govt_schemes_db",
             )
         except Exception as exc:
+            # Fallback to local schemes dataset
+            try:
+                from src.services.model_loader import model_loader
+                if model_loader.schemes_df is not None and not model_loader.schemes_df.empty:
+                    df = model_loader.schemes_df
+                    crop = kwargs.get("crop")
+                    category = kwargs.get("category")
+                    state = kwargs.get("state")
+                    if state:
+                        df = df[df["State"].str.contains(state, case=False, na=False) | (df["State"] == "All")]
+                    if crop:
+                        df = df[df["Crop"].str.contains(crop, case=False, na=False) | (df["Crop"] == "All Crops")]
+                    if category:
+                        df = df[df["Scheme_Type"].str.contains(category, case=False, na=False)]
+
+                    records = df.head(10).to_dict(orient="records")
+                    latency = int((time.time() - start_time) * 1000)
+                    return ToolResult(
+                        tool_name=self.name,
+                        success=True,
+                        data={"schemes": records},
+                        confidence=0.95,
+                        latency_ms=latency,
+                        source="local_schemes_dataset",
+                    )
+            except Exception:
+                pass
+
             latency = int((time.time() - start_time) * 1000)
             return ToolResult(
                 tool_name=self.name,

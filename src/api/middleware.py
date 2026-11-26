@@ -64,6 +64,16 @@ async def global_exception_handler(request: Request, exc: Exception) -> JSONResp
             status_code=exc.status_code,
         )
 
+    from fastapi import HTTPException
+    if isinstance(exc, HTTPException):
+        logger.warning(f"HTTP exception: {exc.detail}", extra={"request_id": request_id})
+        return create_standard_response(
+            data={"error": exc.detail},
+            request_id=request_id,
+            success=False,
+            status_code=exc.status_code,
+        )
+
     logger.error(f"Unhandled server error: {str(exc)}", exc_info=True, extra={"request_id": request_id})
     return create_standard_response(
         data={"error": "An unexpected internal server error occurred.", "details": str(exc)},

@@ -42,6 +42,7 @@ class ModelLoader:
         self.satellite_df = None
         self.schemes_df = None
         self.faostat_df = None
+        self.agmarknet_df = None
 
         self._initialized = True
 
@@ -74,13 +75,16 @@ class ModelLoader:
         except Exception as e:
             logger.error(f"Error loading Crop/Fertilizer models: {e}")
 
+        # Load Market Model & Encoders
+        market_dir = os.path.join(self.base_dir, "AGMARKET")
         try:
-            # Load Market Model & Encoders
-            market_dir = os.path.join(self.base_dir, "AGMARKET")
             market_model_path = os.path.join(market_dir, "market_price_prediction_model.pkl")
             if os.path.exists(market_model_path):
                 self.market_model = joblib.load(market_model_path)
-                    
+        except Exception as e:
+            logger.warning(f"Market ML model could not be loaded ({e}). Fallback to Agmarknet dataset and heuristics.")
+
+        try:
             comm_enc_path = os.path.join(market_dir, "commodity_encoder.pkl")
             if os.path.exists(comm_enc_path):
                 self.market_commodity_encoder = joblib.load(comm_enc_path)
@@ -97,7 +101,7 @@ class ModelLoader:
             if os.path.exists(state_enc_path):
                 self.market_state_encoder = joblib.load(state_enc_path)
         except Exception as e:
-            logger.error(f"Error loading Market model: {e}")
+            logger.error(f"Error loading Market encoders: {e}")
 
         # Load Datasets
         try:
@@ -106,6 +110,9 @@ class ModelLoader:
             self.satellite_df = pd.read_csv(os.path.join(self.base_dir, "Sentinel", "sentinel2_indices_sample.csv"))
             self.schemes_df = pd.read_csv(os.path.join(self.base_dir, "GOVT Schem", "government_schemes_dataset.csv"))
             self.faostat_df = pd.read_csv(os.path.join(self.base_dir, "FAOSTAT", "faostat_india_sample.csv"))
+            agmark_sample = os.path.join(market_dir, "agmarknet_sample.csv")
+            if os.path.exists(agmark_sample):
+                self.agmarknet_df = pd.read_csv(agmark_sample)
         except Exception as e:
             logger.error(f"Error loading datasets: {e}")
 

@@ -13,6 +13,9 @@ from src.api.v1.health import router as health_router
 from src.api.v1.history import router as history_router
 from src.api.v1.metrics import router as metrics_router
 from src.api.v1.agriculture import router as agriculture_router
+from src.api.v1.auth import router as auth_router
+from src.api.v1.farmer_crops import router as farmer_crops_router
+from src.api.v1.market_prices import router as market_prices_router
 from src.core.config import settings
 from src.services.model_loader import model_loader
 
@@ -56,6 +59,10 @@ def create_app() -> FastAPI:
     app.include_router(metrics_router, prefix="/api/v1")
     app.include_router(admin_router, prefix="/api/v1")
     app.include_router(agriculture_router, prefix="/api/v1")
+    app.include_router(auth_router, prefix="/api/v1")
+    app.include_router(farmer_crops_router, prefix="/api/v1")
+    app.include_router(market_prices_router, prefix="/api/v1")
+    app.include_router(market_prices_router, prefix="/api")
 
     return app
 

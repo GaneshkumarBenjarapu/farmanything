@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import axios from 'axios';
+import api from '../utils/api';
 import { GraduationCap, ArrowRight, Search, MapPin } from 'lucide-react';
 import { useGlobal } from '../context/GlobalContext';
 import { t } from '../utils/translations';
@@ -16,7 +16,7 @@ export default function GovtSchemes() {
       setLoading(true);
       try {
         const stateParam = location.state ? `?state=${location.state}` : '';
-        const res = await axios.get(`http://localhost:8000/api/v1/schemes${stateParam}`);
+        const res = await api.get(`/schemes${stateParam}`);
         setSchemes(res.data.schemes || []);
       } catch (err) {
         console.error(err);

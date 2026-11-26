@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import axios from 'axios';
+import api from '../utils/api';
 import { Shield, MapPin, Satellite as SatelliteIcon } from 'lucide-react';
 import { useGlobal } from '../context/GlobalContext';
 import { t } from '../utils/translations';
@@ -13,7 +13,7 @@ export default function Satellite() {
     const fetchSatellite = async () => {
       setLoading(true);
       try {
-        const res = await axios.get('http://localhost:8000/api/v1/satellite');
+        const res = await api.get('/satellite');
         setData(res.data);
       } catch (err) {
         console.error(err);

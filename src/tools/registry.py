@@ -65,3 +65,24 @@ class ToolRegistry:
                 success=False,
                 errors=[f"Tool execution failed: {str(exc)}"],
             )
+
+
+def create_default_registry() -> ToolRegistry:
+    """
+    Factory creating a ToolRegistry pre-populated with standard agricultural tools.
+    """
+    registry = ToolRegistry()
+    from src.tools.implementations.crop_tool import CropRecommendationTool
+    from src.tools.implementations.disease_tool import DiseaseDetectionTool
+    from src.tools.implementations.fertilizer_tool import FertilizerRecommendationTool
+    from src.tools.implementations.govt_tool import GovernmentSchemesTool
+    from src.tools.implementations.market_tool import MarketPriceTool
+    from src.tools.implementations.weather_tool import WeatherTool
+
+    registry.register_tool(MarketPriceTool())
+    registry.register_tool(WeatherTool())
+    registry.register_tool(CropRecommendationTool())
+    registry.register_tool(FertilizerRecommendationTool())
+    registry.register_tool(DiseaseDetectionTool())
+    registry.register_tool(GovernmentSchemesTool())
+    return registry
