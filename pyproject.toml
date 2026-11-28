@@ -29,6 +29,10 @@ dependencies = [
     "scikit-learn==1.5.1",
     "pandas>=2.0.0",
     "xgboost>=2.0.0",
+    "keras>=3.8.0",
+    "huggingface-hub>=0.20.0",
+    "pillow>=10.0.0",
+    "torch>=2.0.0",
 ]
 
 [project.optional-dependencies]

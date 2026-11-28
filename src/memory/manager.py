@@ -45,7 +45,7 @@ class MemoryManager:
         profile = await self.lt.get_farmer_profile(farmer_id)
 
         # Retrieve short-term sliding window history
-        history = await self.st.get_recent_history(session_id)
+        history = await self.st.get_recent_history(session_id, farmer_id=farmer_id)
 
         # Selective retrieval of relevant semantic facts
         facts = await self.sm.get_relevant_facts(farmer_id, user_query)
@@ -76,7 +76,7 @@ class MemoryManager:
         3. Check token budget and compress summaries if needed
         """
         # 1. Update Short-Term Memory
-        await self.st.append_turn(session_id, user_query, assistant_response)
+        await self.st.append_turn(session_id, user_query, assistant_response, farmer_id=farmer_id)
 
         # 2. Update Semantic Memory if new facts discovered
         if discovered_facts:
@@ -84,7 +84,7 @@ class MemoryManager:
                 await self.sm.upsert_semantic_fact(farmer_id, topic, text)
 
         # 3. Check Token Budget for Summarization
-        full_history = await self.st.get_recent_history(session_id)
+        full_history = await self.st.get_recent_history(session_id, farmer_id=farmer_id)
         if self.summarizer.should_summarize(full_history):
             summary = self.summarizer.generate_summary(full_history)
             await self.lt.save_conversation_summary(session_id, summary)

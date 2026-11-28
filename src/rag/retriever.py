@@ -10,13 +10,13 @@ from src.rag.vector_store import VectorStoreManager
 
 def tokenize_indic(text: str) -> Set[str]:
     """
-    Extracts word tokens and Devanagari character n-grams for robust Indic sparse retrieval.
+    Extracts word tokens and Devanagari/Indic character n-grams for robust Indic sparse retrieval.
     """
     words = re.findall(r"\w+", text.lower())
     tokens = set(words)
     # Generate 3-gram character subwords for morphologically rich Indic languages
     for word in words:
-        if len(word) >= 3:
+        if re.search(r"[\u0900-\u0D7F]", word) and len(word) >= 3:
             for i in range(len(word) - 2):
                 tokens.add(word[i : i + 3])
     return tokens
@@ -78,18 +78,44 @@ class HybridRetriever:
             query, top_k=top_k * 2, filter_metadata=filter_metadata
         )
 
-        # Sparse keyword search using Indic subword tokenization
+        # Sparse keyword search using Indic tokenization with title, ID, and term weighting
         query_tokens = tokenize_indic(query)
         sparse_results = []
         for item in self.vector_store._store:
-            doc_tokens = tokenize_indic(item["chunk_text"])
+            # Metadata filter logic if present
+            if filter_metadata:
+                match = True
+                for k, v in filter_metadata.items():
+                    if item.get("metadata", {}).get(k) != v:
+                        match = False
+                        break
+                if not match:
+                    continue
+
+            title = item.get("title", "")
+            chunk_id = item.get("metadata", {}).get("chunk_id", "")
+            topic = item.get("metadata", {}).get("topic_label", "")
+            chunk_text = item.get("chunk_text", "")
+
+            doc_tokens = tokenize_indic(f"{title} {chunk_id} {topic} {chunk_text}")
             overlap = query_tokens.intersection(doc_tokens)
             if overlap:
+                score = 0.0
+                title_lower = f"{title} {chunk_id} {topic}".lower()
+                chunk_lower = chunk_text.lower()
+                for token in overlap:
+                    token_weight = 2.0 if len(token) > 3 else 1.0
+                    if token in title_lower:
+                        token_weight *= 3.0
+                    tf = chunk_lower.count(token)
+                    score += token_weight * (1.0 + (0.5 * min(tf, 5)))
+                doc_len = max(len(chunk_text.split()), 20)
+                norm_score = score / (doc_len ** 0.3)
                 sparse_results.append({
                     "title": item["title"],
                     "chunk_text": item["chunk_text"],
                     "metadata": item["metadata"],
-                    "score": float(len(overlap)),
+                    "score": float(norm_score),
                 })
         sparse_results.sort(key=lambda x: x["score"], reverse=True)
 

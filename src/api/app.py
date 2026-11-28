@@ -16,8 +16,10 @@ from src.api.v1.agriculture import router as agriculture_router
 from src.api.v1.auth import router as auth_router
 from src.api.v1.farmer_crops import router as farmer_crops_router
 from src.api.v1.market_prices import router as market_prices_router
+from src.api.v1.disease_detection import router as disease_detection_router
 from src.core.config import settings
 from src.services.model_loader import model_loader
+from src.services.disease_service import disease_service
 
 
 def create_app() -> FastAPI:
@@ -46,10 +48,17 @@ def create_app() -> FastAPI:
     # Register Exception Handler
     app.add_exception_handler(Exception, global_exception_handler)
 
-    # Load Models on Startup
+    # Load Models & Run Safe Data Migration Check on Startup
     @app.on_event("startup")
     async def startup_event():
         model_loader.load_all()
+        disease_service.load_model()
+        try:
+            import asyncio
+            from src.services.migration_service import migration_service
+            asyncio.create_task(migration_service.run_migration())
+        except Exception:
+            pass
 
     # Mount API v1 Routes
     app.include_router(chat_router, prefix="/api/v1")
@@ -63,6 +72,8 @@ def create_app() -> FastAPI:
     app.include_router(farmer_crops_router, prefix="/api/v1")
     app.include_router(market_prices_router, prefix="/api/v1")
     app.include_router(market_prices_router, prefix="/api")
+    app.include_router(disease_detection_router, prefix="/api/v1/disease-detection")
+    app.include_router(disease_detection_router, prefix="/api/disease-detection")
 
     return app
 

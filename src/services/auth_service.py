@@ -171,11 +171,23 @@ class AuthService:
 
         user_record = {
             "id": farmer_id,
+            "farmer_id": farmer_id,
             "email": email_clean,
             "name": name.strip(),
             "phone": phone or "",
+            "preferred_language": "hi",
             "state": state or "Punjab",
             "district": district or "Ludhiana",
+            "farm": {
+                "farm_name": f"{name.strip()}'s Farm",
+                "state": state or "Punjab",
+                "district": district or "Ludhiana",
+                "village": None,
+                "total_land_area": 2.0,
+                "land_unit": "Acres",
+                "primary_soil_type": "Loamy",
+                "irrigation_type": "Tube Well",
+            },
             "password_hash": pwd_hash,
             "password_salt": pwd_salt,
             "created_at": time.time(),
@@ -416,13 +428,25 @@ class AuthService:
         return False
 
     def _sanitize_user(self, user: Dict[str, Any]) -> Dict[str, Any]:
+        farmer_id = user.get("farmer_id") or user.get("id")
         return {
-            "id": user["id"],
+            "id": farmer_id,
+            "farmer_id": farmer_id,
             "email": user["email"],
             "name": user["name"],
             "phone": user.get("phone", ""),
+            "preferred_language": user.get("preferred_language", "hi"),
             "state": user.get("state", "Punjab"),
             "district": user.get("district", "Ludhiana"),
+            "farm": user.get("farm") or {
+                "farm_name": f"{user.get('name', 'Farmer')}'s Farm",
+                "state": user.get("state", "Punjab"),
+                "district": user.get("district", "Ludhiana"),
+                "total_land_area": 2.0,
+                "land_unit": "Acres",
+                "primary_soil_type": "Loamy",
+                "irrigation_type": "Tube Well",
+            },
             "crops": user.get("crops", [])
         }
 

@@ -1,19 +1,80 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { 
   TrendingUp, Search, RotateCcw, RefreshCw, Calendar, MapPin, 
-  ArrowUpDown, LayoutGrid, List, AlertCircle, CheckCircle2 
+  ArrowUpDown, LayoutGrid, List, AlertCircle, CheckCircle2, Sparkles, Filter 
 } from 'lucide-react';
 import api from '../utils/api';
 import { useGlobal } from '../context/GlobalContext';
 
-export default function MandiPricesSection() {
-  const { location } = useGlobal();
+const CROP_TO_AGMARKNET = {
+  wheat: 'Wheat',
+  rice: 'Rice',
+  paddy: 'Rice',
+  maize: 'Maize',
+  corn: 'Maize',
+  cotton: 'Cotton',
+  sugarcane: 'Sugarcane',
+  mustard: 'Mustard',
+  sarson: 'Mustard',
+  soybean: 'Soyabean',
+  soyabean: 'Soyabean',
+  potato: 'Potato',
+  aloo: 'Potato',
+  tomato: 'Tomato',
+  tamatar: 'Tomato',
+  onion: 'Onion',
+  pyaz: 'Onion',
+  gram: 'Gram',
+  chana: 'Gram',
+  chickpea: 'Gram',
+  groundnut: 'Groundnut',
+  moong: 'Moong',
+  urad: 'Urad',
+  barley: 'Barley',
+  jau: 'Barley',
+  bajra: 'Bajra',
+  jowar: 'Jowar',
+  tur: 'Arhar (Tur)',
+  arhar: 'Arhar (Tur)',
+  apple: 'Apple',
+  banana: 'Banana',
+  mango: 'Mango',
+  garlic: 'Garlic',
+  ginger: 'Ginger'
+};
 
-  // Search Filters
-  const [selectedState, setSelectedState] = useState(location?.state || '');
-  const [selectedDistrict, setSelectedDistrict] = useState(location?.district || '');
+function mapCropToAgmarknet(cropName) {
+  if (!cropName) return '';
+  const lower = cropName.toLowerCase().trim();
+  if (CROP_TO_AGMARKNET[lower]) return CROP_TO_AGMARKNET[lower];
+  for (const [k, v] of Object.entries(CROP_TO_AGMARKNET)) {
+    if (lower.includes(k)) return v;
+  }
+  return cropName.charAt(0).toUpperCase() + cropName.slice(1);
+}
+
+export default function MandiPricesSection() {
+  const { location, activeCrops = [], profile, user } = useGlobal();
+
+  // Search Filters - initialized from profile or location
+  const [selectedState, setSelectedState] = useState(
+    profile?.farm?.state || location?.state || user?.state || ''
+  );
+  const [selectedDistrict, setSelectedDistrict] = useState(
+    profile?.farm?.district || location?.district || user?.district || ''
+  );
   const [selectedMarket, setSelectedMarket] = useState('');
   const [selectedCommodity, setSelectedCommodity] = useState('');
+
+  // Sync state and district when profile or location updates
+  useEffect(() => {
+    if (!selectedState && (profile?.farm?.state || location?.state)) {
+      setSelectedState(profile?.farm?.state || location?.state || '');
+    }
+    if (!selectedDistrict && (profile?.farm?.district || location?.district)) {
+      setSelectedDistrict(profile?.farm?.district || location?.district || '');
+    }
+  }, [profile, location, selectedState, selectedDistrict]);
 
   // Filter Options
   const [options, setOptions] = useState({
@@ -131,6 +192,67 @@ export default function MandiPricesSection() {
   return (
     <div className="space-y-6">
       
+      {/* My Crops Market Watchlist */}
+      {activeCrops.length > 0 && (
+        <div className="bg-gradient-to-r from-emerald-50 via-teal-50 to-green-50 rounded-xl border border-emerald-200 p-4 shadow-xs">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-3">
+            <div className="flex items-center gap-2">
+              <div className="p-1.5 bg-emerald-600 text-white rounded-lg">
+                <Sparkles size={16} />
+              </div>
+              <div>
+                <h4 className="text-sm font-bold text-emerald-950">My Crops Market Watchlist</h4>
+                <p className="text-xs text-emerald-700">Quick-filter AGMARKNET wholesale mandi prices for your active farm crops</p>
+              </div>
+            </div>
+            {selectedCommodity && (
+              <button
+                type="button"
+                onClick={() => setSelectedCommodity('')}
+                className="text-xs text-emerald-800 hover:text-emerald-950 font-semibold underline self-start sm:self-auto cursor-pointer"
+              >
+                Clear Commodity Filter
+              </button>
+            )}
+          </div>
+
+          <div className="flex flex-wrap gap-2.5">
+            {activeCrops.map((c) => {
+              const cid = c.id || c.crop_id;
+              const mappedCommodity = mapCropToAgmarknet(c.crop_name || c.commodity);
+              const isSelected = selectedCommodity.toLowerCase() === mappedCommodity.toLowerCase();
+
+              return (
+                <button
+                  key={cid}
+                  type="button"
+                  onClick={() => {
+                    if (isSelected) {
+                      setSelectedCommodity('');
+                    } else {
+                      setSelectedCommodity(mappedCommodity);
+                    }
+                  }}
+                  className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 shadow-xs cursor-pointer ${
+                    isSelected
+                      ? 'bg-emerald-700 text-white ring-2 ring-emerald-500 shadow-md'
+                      : 'bg-white text-gray-800 hover:bg-emerald-100/70 border border-emerald-200'
+                  }`}
+                >
+                  <span>🌾 {c.crop_name}</span>
+                  <span className={`text-[10px] px-1.5 py-0.5 rounded ${
+                    isSelected ? 'bg-emerald-800 text-emerald-100' : 'bg-gray-100 text-gray-600'
+                  }`}>
+                    AGMARKNET: {mappedCommodity}
+                  </span>
+                  {isSelected && <CheckCircle2 size={13} className="text-emerald-200" />}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       {/* Header & Source Attribution Banner */}
       <div className="bg-white rounded-xl border border-gray-200 p-5 shadow-sm">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">

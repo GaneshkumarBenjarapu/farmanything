@@ -79,7 +79,16 @@ class IntentRouterNode:
 
         # Heuristic fallback rules (no hallucinated values)
         q_lower = query.lower()
-        if any(kw in q_lower for kw in ["मंडी", "भाव", "price", "mandi"]):
+
+        # Personal farmer status & telemetry queries -> DIRECT_ANSWER from farmer_profile
+        if any(kw in q_lower for kw in [
+            "my crop", "i growing", "currently growing", "growth stage", 
+            "my harvest", "last harvest", "my yield", "recorded revenue", 
+            "total revenue", "मेरी फसल", "कौन सी फसल", "वृद्धि अवस्था", 
+            "मेरी कटाई", "उपज", "राजस्व", "what crop", "which crop", "soil details"
+        ]):
+            state["intent"] = "DIRECT_ANSWER"
+        elif any(kw in q_lower for kw in ["मंडी", "भाव", "price", "mandi"]):
             state["intent"] = "TOOL_CALLING"
             # We don't assume tomato. We leave params empty and let tool fail or we just return tool intent.
             state["selected_tools"] = [{"name": "market_prices", "params": {}}]
@@ -274,7 +283,82 @@ class ResponseSynthesisNode:
                 else:
                     response_text = "मुझे आपके प्रश्न के अनुसार आवश्यक कृषि डेटा प्राप्त हुआ है।" if is_hindi else "I have retrieved the relevant agricultural data for your query."
             else:
-                response_text = "नमस्ते! मैं किसान एआई सहायक हूँ। मैं फसल, खाद, मंडी भाव और मौसम की जानकारी में आपकी मदद कर सकता हूँ।" if is_hindi else "Hello! I am Kisan AI Assistant. I can assist you with crop recommendations, fertilizers, mandi prices, and weather advisories."
+                farmer_profile = state.get("farmer_profile") or {}
+                query_lower = state.get("user_query", "").lower()
+                # Check if this is a personal farm inquiry
+                if farmer_profile and any(k in query_lower for k in [
+                    "crop", "growing", "farm", "soil", "harvest", "yield", "revenue", 
+                    "fertilizer", "khad", "disease", "bimari", "stage", "acre", "fasal", "khet", "mitti"
+                ]):
+                    parts = []
+                    active_crops = farmer_profile.get("active_crops", [])
+                    past_harvests = farmer_profile.get("past_harvests") or farmer_profile.get("harvested_crops", [])
+                    fert_history = farmer_profile.get("fertilizer_history") or farmer_profile.get("recent_fertilizer_advisories", [])
+                    disease_scans = farmer_profile.get("disease_scans") or farmer_profile.get("recent_disease_scans", [])
+
+                    if any(k in query_lower for k in ["crop", "growing", "fasal", "khet", "stage"]):
+                        if active_crops:
+                            crop_names = [f"{c.get('crop_name')} ({c.get('area_acres', 0)} acres, {c.get('growth_stage', 'growing')})" for c in active_crops]
+                            if is_hindi:
+                                parts.append(f"आपके खेत में वर्तमान में {len(active_crops)} फसलें दर्ज हैं: {', '.join(crop_names)}।")
+                            else:
+                                parts.append(f"You are currently growing {len(active_crops)} crop(s): {', '.join(crop_names)}.")
+                        else:
+                            parts.append("आपके पास अभी कोई सक्रिय फसल दर्ज नहीं है।" if is_hindi else "You currently have no active crops registered.")
+
+                    if "soil" in query_lower or "mitti" in query_lower:
+                        soil = farmer_profile.get("soil_type") or (active_crops[0].get("soil_type") if active_crops else "Alluvial")
+                        ph = active_crops[0].get("soil_ph") if active_crops else None
+                        ph_str = f" with pH {ph}" if ph else ""
+                        if is_hindi:
+                            parts.append(f"आपकी मिट्टी का प्रकार {soil} है{f' (pH {ph})' if ph else ''}।")
+                        else:
+                            parts.append(f"Your registered soil type is {soil}{ph_str}.")
+
+                    if any(k in query_lower for k in ["harvest", "yield", "revenue", "katai"]):
+                        if past_harvests:
+                            h = past_harvests[0]
+                            c_name = h.get('crop_name') or h.get('name') or "फसल"
+                            h_data = h.get('harvest') if isinstance(h.get('harvest'), dict) else h
+                            y_val = h_data.get('yield_quintals') if h_data.get('yield_quintals') is not None else h.get('yield_quintals', 0)
+                            r_val = h_data.get('revenue_inr') or h_data.get('total_revenue') or h.get('revenue_inr') or h.get('total_revenue', 0)
+                            if is_hindi:
+                                parts.append(f"आपकी पिछली कटाई {c_name} की थी, जिसमें उपज {y_val} क्विंटल और आय ₹{r_val} रही।")
+                            else:
+                                parts.append(f"Your last recorded harvest was {c_name} with yield {y_val} quintals and revenue ₹{r_val}.")
+                        else:
+                            parts.append("कोई पिछला कटाई रिकॉर्ड नहीं मिला।" if is_hindi else "No past harvest records found.")
+
+                    if "fertilizer" in query_lower or "khad" in query_lower:
+                        if fert_history:
+                            f = fert_history[0]
+                            rec = f.get("recommendation")
+                            if isinstance(rec, dict):
+                                rec_fert = rec.get("recommended_fertilizer") or rec.get("fertilizer", "Urea")
+                            elif isinstance(rec, str):
+                                rec_fert = rec
+                            else:
+                                rec_fert = f.get("fertilizer", "Urea")
+                            if is_hindi:
+                                parts.append(f"हालिया उर्वरक सलाह ({f.get('crop_name', 'फसल')}): {rec_fert}।")
+                            else:
+                                parts.append(f"Recent fertilizer advisory for {f.get('crop_name', 'crop')}: {rec_fert}.")
+
+                    if any(k in query_lower for k in ["disease", "bimari", "scan"]):
+                        if disease_scans:
+                            d = disease_scans[0]
+                            d_name = d.get('disease') or d.get('disease_name', 'Healthy')
+                            if is_hindi:
+                                parts.append(f"हालिया रोग स्कैन ({d.get('crop_name', 'फसल')}): {d_name}।")
+                            else:
+                                parts.append(f"Recent disease scan for {d.get('crop_name', 'crop')}: {d_name}.")
+
+                    if parts:
+                        response_text = " ".join(parts)
+                    else:
+                        response_text = "नमस्ते! मैं किसान एआई सहायक हूँ। मैं फसल, खाद, मंडी भाव और मौसम की जानकारी में आपकी मदद कर सकता हूँ।" if is_hindi else "Hello! I am Kisan AI Assistant. I can assist you with crop recommendations, fertilizers, mandi prices, and weather advisories."
+                else:
+                    response_text = "नमस्ते! मैं किसान एआई सहायक हूँ। मैं फसल, खाद, मंडी भाव और मौसम की जानकारी में आपकी मदद कर सकता हूँ।" if is_hindi else "Hello! I am Kisan AI Assistant. I can assist you with crop recommendations, fertilizers, mandi prices, and weather advisories."
 
         state["final_response"] = response_text
         return state

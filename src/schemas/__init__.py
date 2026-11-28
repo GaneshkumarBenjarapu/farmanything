@@ -28,6 +28,19 @@ from src.schemas.response import (
     SourceCitation,
 )
 
+from src.schemas.farmer_profile import (
+    LandUnitEnum,
+    CropStatusEnum,
+    FarmerFarmInfo,
+    FarmerProfileResponse,
+    FarmerProfileUpdateRequest,
+    CropHarvestRequest,
+    HarvestDetails,
+    CropCreateRequest,
+    CropUpdateRequest,
+    CropResponse,
+)
+
 __all__ = [
     "AttachmentTypeEnum",
     "AttachmentSchema",
@@ -46,4 +59,14 @@ __all__ = [
     "ActiveCropSchema",
     "FarmerProfileDTO",
     "EpisodicMemoryDTO",
+    "LandUnitEnum",
+    "CropStatusEnum",
+    "FarmerFarmInfo",
+    "FarmerProfileResponse",
+    "FarmerProfileUpdateRequest",
+    "CropHarvestRequest",
+    "HarvestDetails",
+    "CropCreateRequest",
+    "CropUpdateRequest",
+    "CropResponse",
 ]

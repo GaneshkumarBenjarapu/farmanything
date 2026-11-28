@@ -1,10 +1,13 @@
-from fastapi import APIRouter, HTTPException, Query, File, UploadFile
+from fastapi import APIRouter, HTTPException, Query, File, UploadFile, Depends
 from pydantic import BaseModel
-from typing import Optional, List, Any
+from typing import Optional, List, Any, Dict
 import numpy as np
 import pandas as pd
 from src.services.model_loader import model_loader
 from src.services.shc_extractor import shc_extractor
+from src.api.v1.auth import get_current_user_optional, get_current_user
+from src.services.farmer_repository import farmer_repository
+from src.utils.crop_mappings import get_fertilizer_crop_type
 
 router = APIRouter()
 
@@ -26,6 +29,8 @@ class FertRecRequest(BaseModel):
     Nitrogen: float
     Potassium: float
     Phosphorous: float
+    crop_id: Optional[str] = None
+    crop_name: Optional[str] = None
 
 class MarketPriceRequest(BaseModel):
     commodity: str
@@ -34,6 +39,8 @@ class MarketPriceRequest(BaseModel):
 
 @router.post("/crop-recommendation")
 async def get_crop_recommendation(req: CropRecRequest):
+    if model_loader.crop_model is None:
+        model_loader.load_all()
     if model_loader.crop_model is None:
         raise HTTPException(status_code=503, detail="Crop model not loaded")
     
@@ -50,12 +57,29 @@ async def get_crop_recommendation(req: CropRecRequest):
         raise HTTPException(status_code=500, detail=str(e))
 
 @router.post("/fertilizer-recommendation")
-async def get_fertilizer_recommendation(req: FertRecRequest):
+async def get_fertilizer_recommendation(
+    req: FertRecRequest,
+    current_user: Optional[Dict[str, Any]] = Depends(get_current_user_optional),
+):
+    if model_loader.fertilizer_model is None:
+        model_loader.load_all()
     if model_loader.fertilizer_model is None:
         raise HTTPException(status_code=503, detail="Fertilizer model not loaded")
         
+    farmer_id = current_user.get("id") or current_user.get("farmer_id") if current_user else None
+    
+    # Verify crop ownership if crop_id is supplied
+    if farmer_id and req.crop_id:
+        crop = await farmer_repository.get_crop(farmer_id, req.crop_id)
+        if not crop:
+            raise HTTPException(status_code=404, detail="Crop not found or you do not have permission to access it.")
+        if not req.crop_name:
+            req.crop_name = crop.get("crop_name") or crop.get("name")
+
     try:
-        # Encode categorical variables
+        # Encode categorical variables using central crop canonicalizer
+        normalized_crop_type = get_fertilizer_crop_type(req.Crop_Type)
+        
         soil_type_encoded = req.Soil_Type
         if model_loader.soil_encoder:
             try:
@@ -63,10 +87,10 @@ async def get_fertilizer_recommendation(req: FertRecRequest):
             except:
                 soil_type_encoded = 0
                 
-        crop_type_encoded = req.Crop_Type
+        crop_type_encoded = normalized_crop_type
         if model_loader.crop_encoder:
             try:
-                crop_type_encoded = model_loader.crop_encoder.transform([req.Crop_Type])[0]
+                crop_type_encoded = model_loader.crop_encoder.transform([normalized_crop_type])[0]
             except:
                 crop_type_encoded = 0
 
@@ -80,13 +104,45 @@ async def get_fertilizer_recommendation(req: FertRecRequest):
                 fert = model_loader.fertilizer_encoder.inverse_transform([prediction])[0]
             except:
                 pass
-                
-        return {
+
+        result_payload = {
             "fertilizer": str(fert),
-            "confidence": 0.95
+            "confidence": 0.95,
+            "crop_type": normalized_crop_type,
+            "crop_id": req.crop_id,
+            "crop_name": req.crop_name or req.Crop_Type,
         }
+
+        # Save advisory history if authenticated
+        if farmer_id:
+            await farmer_repository.save_fertilizer_advisory(
+                farmer_id=farmer_id,
+                crop_id=req.crop_id,
+                crop_name=req.crop_name or req.Crop_Type,
+                inputs=req.dict(),
+                recommendation=str(fert),
+                confidence=0.95
+            )
+
+        return result_payload
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
+
+@router.get("/fertilizer/history")
+async def get_fertilizer_history(
+    crop_id: Optional[str] = Query(None, description="Filter history by crop_id"),
+    current_user: Dict[str, Any] = Depends(get_current_user),
+):
+    """Retrieves authenticated farmer's fertilizer recommendation history."""
+    farmer_id = current_user.get("id") or current_user.get("farmer_id")
+    history = await farmer_repository.list_fertilizer_advisories(farmer_id, crop_id=crop_id)
+    return {
+        "success": True,
+        "advisories": history,
+        "history": history
+    }
 
 @router.post("/market-price")
 async def get_market_price(req: MarketPriceRequest):

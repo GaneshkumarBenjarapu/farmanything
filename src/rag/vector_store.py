@@ -2,6 +2,8 @@
 Qdrant Vector Database Store Manager supporting collections, upsert, search, metadata filtering, and deletion.
 """
 
+import json
+import os
 import uuid
 from typing import Any, Dict, List, Optional
 from src.core.config import settings
@@ -10,11 +12,14 @@ from src.rag.embeddings import EmbeddingManager
 
 logger = get_logger("vector_store")
 
+BASE_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+DEFAULT_STORE_FILE = os.path.join(BASE_DIR, "data", "knowledge_base", "vector_store.json")
+
 
 class VectorStoreManager:
     """
     Qdrant Vector Database Manager supporting official qdrant-client operations
-    with robust in-memory fallback for local unit tests.
+    with robust local JSON and in-memory fallback for local environments.
     """
 
     def __init__(
@@ -23,18 +28,48 @@ class VectorStoreManager:
         embedding_manager: Optional[EmbeddingManager] = None,
         host: Optional[str] = None,
         port: Optional[int] = None,
+        store_file: Optional[str] = None,
     ):
         self.collection_name = collection_name or settings.QDRANT_COLLECTION_NAME
         self.embedding_manager = embedding_manager or EmbeddingManager()
         self.host = host or settings.QDRANT_HOST
         self.port = port or settings.QDRANT_PORT
+        self.store_file = store_file or DEFAULT_STORE_FILE
         self.client = None
         self._store: List[Dict[str, Any]] = []
 
         self._init_qdrant_client()
+        self._load_local_store()
+
+    def _load_local_store(self):
+        # Skip loading default persistent store during automated unit tests to preserve test isolation
+        if "PYTEST_CURRENT_TEST" in os.environ or settings.APP_ENV in ["testing", "test"]:
+            return
+        if self.store_file and os.path.exists(self.store_file):
+            try:
+                with open(self.store_file, "r", encoding="utf-8") as f:
+                    data = json.load(f)
+                    if isinstance(data, list):
+                        self._store = data
+                        logger.info(f"Loaded {len(self._store)} cached vector store documents from {self.store_file}")
+            except Exception as exc:
+                logger.warning(f"Could not load local vector store from {self.store_file}: {exc}")
+
+    def _save_local_store(self):
+        if "PYTEST_CURRENT_TEST" in os.environ or settings.APP_ENV in ["testing", "test"]:
+            return
+        if self.store_file:
+            try:
+                os.makedirs(os.path.dirname(self.store_file), exist_ok=True)
+                temp_file = f"{self.store_file}.tmp"
+                with open(temp_file, "w", encoding="utf-8") as f:
+                    json.dump(self._store, f)
+                os.replace(temp_file, self.store_file)
+                logger.info(f"Saved {len(self._store)} vector store documents to {self.store_file}")
+            except Exception as exc:
+                logger.warning(f"Could not persist local vector store to {self.store_file}: {exc}")
 
     def _init_qdrant_client(self):
-        import os
         # Skip remote network connection during unit testing
         if "PYTEST_CURRENT_TEST" in os.environ or settings.APP_ENV in ["testing", "test"]:
             return
@@ -87,9 +122,11 @@ class VectorStoreManager:
                 )
             self.client.upsert(collection_name=self.collection_name, points=points)
             logger.info(f"Upserted {len(documents)} points into Qdrant collection '{self.collection_name}'.")
-            return
 
-        # Fallback in-memory store
+        # In-memory / local persistent store (deduplicate by chunk_text)
+        new_texts = {doc.get("chunk_text") or doc.get("content", "") for doc in documents}
+        self._store = [item for item in self._store if item.get("chunk_text") not in new_texts]
+
         for doc in documents:
             text = doc.get("chunk_text") or doc.get("content", "")
             vector = self.embedding_manager.embed_text(text)
@@ -99,7 +136,8 @@ class VectorStoreManager:
                 "metadata": doc.get("metadata", {}),
                 "vector": vector,
             })
-        logger.info(f"Upserted {len(documents)} document chunks into in-memory store.")
+        self._save_local_store()
+        logger.info(f"Upserted {len(documents)} document chunks into local vector store (total: {len(self._store)}).")
 
     async def search_similar(
         self, query: str, top_k: int = 4, filter_metadata: Optional[Dict] = None
@@ -179,4 +217,5 @@ class VectorStoreManager:
             )
             logger.info(f"Deleted point '{document_id}' from Qdrant.")
         else:
-            self._store = [doc for doc in self._store if doc.get("metadata", {}).get("id") != document_id]
+            self._store = [doc for doc in self._store if doc.get("metadata", {}).get("id") != document_id and doc.get("metadata", {}).get("chunk_id") != document_id]
+            self._save_local_store()

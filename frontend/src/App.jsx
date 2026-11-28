@@ -3,11 +3,12 @@ import { BrowserRouter as Router, Routes, Route, Link, useLocation, Navigate } f
 import { 
   LayoutDashboard, Leaf, Droplets, TrendingUp, CloudRain, 
   GraduationCap, MessageSquare, MapPin, FileSpreadsheet, 
-  LogOut, User, Layers 
+  LogOut, ScanLine, Sprout, User 
 } from 'lucide-react';
 import Dashboard from './pages/Dashboard';
 import CropRec from './pages/CropRec';
 import FertilizerAdvisor from './pages/FertilizerAdvisor';
+import CropDisease from './pages/CropDisease';
 import MarketPrices from './pages/MarketPrices';
 import Weather from './pages/Weather';
 import SoilHealth from './pages/SoilHealth';
@@ -16,6 +17,8 @@ import GovtSchemes from './pages/GovtSchemes';
 import Copilot from './pages/Copilot';
 import Login from './pages/Login';
 import Register from './pages/Register';
+import FarmerProfile from './pages/FarmerProfile';
+import CropManagement from './pages/CropManagement';
 import { GlobalProvider, useGlobal } from './context/GlobalContext';
 import { t } from './utils/translations';
 import { SUPPORTED_LOCATIONS } from './utils/locations';
@@ -59,7 +62,7 @@ function ProtectedLayout() {
     setLocation, 
     language, 
     setLanguage, 
-    crops, 
+    activeCrops, 
     activeCropId, 
     selectCrop 
   } = useGlobal();
@@ -77,8 +80,6 @@ function ProtectedLayout() {
   if (!token) {
     return <Navigate to="/login" replace />;
   }
-
-  const currentCrop = crops.find(c => c.id === activeCropId);
 
   return (
     <div className="flex h-screen bg-[#f8faf9] font-sans">
@@ -102,7 +103,9 @@ function ProtectedLayout() {
 
           <SidebarSection title={t("SMART FARMING", language)}>
             <SidebarLink to="/crop" icon={Leaf} label={t("Crop Recommendation", language)} />
+            <SidebarLink to="/crops" icon={Sprout} label={t("Manage Crops", language)} />
             <SidebarLink to="/fertilizer" icon={Droplets} label={t("Fertilizer Advisor", language)} />
+            <SidebarLink to="/disease" icon={ScanLine} label={t("Crop Disease Doctor", language)} />
             <SidebarLink to="/weather" icon={CloudRain} label={t("Weather & Spray", language)} />
           </SidebarSection>
           
@@ -118,24 +121,34 @@ function ProtectedLayout() {
           <SidebarSection title={t("INTELLIGENCE", language)}>
             <SidebarLink to="/copilot" icon={MessageSquare} label={t("Kisan AI Copilot", language)} />
           </SidebarSection>
+
+          <SidebarSection title={t("ACCOUNT", language)}>
+            <SidebarLink to="/profile" icon={User} label={t("Farmer Profile", language)} />
+          </SidebarSection>
         </div>
 
-        {/* Sidebar Farmer Profile & Logout */}
+        {/* Sidebar Farmer Profile Link & Logout */}
         <div className="p-3 border-t border-gray-100 bg-gray-50/70">
-          <div className="flex items-center justify-between mb-2">
-            <div className="flex items-center gap-2 overflow-hidden">
-              <div className="w-8 h-8 rounded-full bg-emerald-100 text-brand-green flex items-center justify-center font-bold text-xs shrink-0">
+          <div className="flex items-center justify-between">
+            <Link 
+              to="/profile" 
+              className="flex items-center gap-2 overflow-hidden hover:opacity-80 transition-opacity flex-1 group"
+              title="View & Edit Farmer Profile"
+            >
+              <div className="w-8 h-8 rounded-full bg-emerald-100 text-brand-green flex items-center justify-center font-bold text-xs shrink-0 group-hover:ring-2 group-hover:ring-emerald-400 transition-all">
                 {user?.name ? user.name.charAt(0).toUpperCase() : 'K'}
               </div>
               <div className="truncate">
-                <p className="text-xs font-bold text-gray-800 truncate">{user?.name || "Farmer"}</p>
+                <p className="text-xs font-bold text-gray-800 truncate group-hover:text-brand-green transition-colors">
+                  {user?.name || "Farmer"}
+                </p>
                 <p className="text-[10px] text-gray-500 truncate">{user?.email}</p>
               </div>
-            </div>
+            </Link>
             <button
               onClick={logout}
               title="Sign Out"
-              className="text-gray-400 hover:text-red-600 p-1.5 rounded hover:bg-white transition-colors"
+              className="text-gray-400 hover:text-red-600 p-1.5 rounded hover:bg-white transition-colors cursor-pointer shrink-0 ml-1"
             >
               <LogOut size={16} />
             </button>
@@ -155,8 +168,8 @@ function ProtectedLayout() {
           
           <div className="flex items-center gap-4">
             
-            {/* Active Crop Quick Selector */}
-            {crops.length > 0 && (
+            {/* Active Crop Quick Selector (Excludes harvested crops) */}
+            {activeCrops.length > 0 && (
               <div className="hidden lg:flex items-center gap-1.5 text-xs bg-emerald-50 text-emerald-800 border border-emerald-200 px-3 py-1.5 rounded-full font-medium">
                 <Leaf size={14} className="text-brand-green" />
                 <span>Crop:</span>
@@ -165,12 +178,16 @@ function ProtectedLayout() {
                   onChange={(e) => selectCrop(e.target.value)}
                   className="bg-transparent font-bold text-emerald-900 border-none focus:outline-none cursor-pointer"
                 >
-                  <option value="all">🌟 All Crops ({crops.length})</option>
-                  {crops.map(c => (
-                    <option key={c.id} value={c.id}>
-                      {c.name} ({c.commodity})
-                    </option>
-                  ))}
+                  <option value="all">🌟 All Crops ({activeCrops.length})</option>
+                  {activeCrops.map(c => {
+                    const id = c.id || c.crop_id;
+                    const name = c.crop_name || c.name;
+                    return (
+                      <option key={id} value={id}>
+                        {name} ({c.commodity})
+                      </option>
+                    );
+                  })}
                 </select>
               </div>
             )}
@@ -216,8 +233,11 @@ function ProtectedLayout() {
         <div className="flex-1 overflow-y-auto bg-[#f8faf9] p-6">
           <Routes>
             <Route path="/" element={<Dashboard />} />
+            <Route path="/profile" element={<FarmerProfile />} />
+            <Route path="/crops" element={<CropManagement />} />
             <Route path="/crop" element={<CropRec />} />
             <Route path="/fertilizer" element={<FertilizerAdvisor />} />
+            <Route path="/disease" element={<CropDisease />} />
             <Route path="/market" element={<MarketPrices />} />
             <Route path="/weather" element={<Weather />} />
             <Route path="/soil" element={<SoilHealth />} />

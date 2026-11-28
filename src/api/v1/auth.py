@@ -49,6 +49,13 @@ def get_current_user(authorization: Optional[str] = Header(None)) -> Dict[str, A
     return user
 
 
+def get_current_user_optional(authorization: Optional[str] = Header(None)) -> Optional[Dict[str, Any]]:
+    if not authorization or not authorization.startswith("Bearer "):
+        return None
+    token = authorization.split(" ")[1]
+    return auth_service.verify_jwt_token(token)
+
+
 @router.post("/auth/login")
 async def login(req: LoginRequest):
     """Direct email & password authentication."""

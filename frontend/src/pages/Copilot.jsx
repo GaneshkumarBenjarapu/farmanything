@@ -1,34 +1,53 @@
 import React, { useState } from 'react';
 import api from '../utils/api';
-import { Send, User, Bot, Leaf } from 'lucide-react';
+import { Send, User, Bot, Leaf, Sparkles, AlertCircle } from 'lucide-react';
 import { useGlobal } from '../context/GlobalContext';
 import { t } from '../utils/translations';
 
 export default function Copilot() {
-  const { location, language, farmParams } = useGlobal();
-  const [messages, setMessages] = useState([{ role: 'assistant', content: t("Hello! I am Kisan AI Sahayak. How can I help you with your farm today?", language) }]);
+  const { location, language, farmParams, activeCrop, activeCrops = [], profile, user } = useGlobal();
+
+  // Dynamic session isolation per user login
+  const [conversationId] = useState(() => {
+    const uid = user?.id || user?.user_id || 'farmer';
+    return `sess_${uid}_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+  });
+
+  const [messages, setMessages] = useState([
+    { 
+      role: 'assistant', 
+      content: t("Hello! I am Kisan AI Sahayak. How can I help you with your crops, soil, market prices, or weather advisories today?", language) 
+    }
+  ]);
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
 
-  const sendMessage = async (e) => {
-    e.preventDefault();
-    if (!input.trim()) return;
+  const sendMessageWithText = async (textToSend) => {
+    if (!textToSend.trim()) return;
 
-    const userMsg = input.trim();
+    const userMsg = textToSend.trim();
     setMessages(prev => [...prev, { role: 'user', content: userMsg }]);
     setInput('');
     setLoading(true);
+
+    const activeCropName = activeCrop ? (activeCrop.crop_name || activeCrop.commodity) : farmParams.commodity;
+    const activeCropId = activeCrop ? (activeCrop.id || activeCrop.crop_id) : undefined;
+    const soilType = activeCrop?.soil_type || profile?.soil_type || profile?.farm?.soil_type || farmParams.soilType;
 
     try {
       const res = await api.post(
         '/chat', 
         {
-          conversation_id: "demo_session",
+          conversation_id: conversationId,
           message: { role: "user", content: userMsg },
           context_override: {
             district: location.district || undefined,
             state: location.state || undefined,
-            crop: farmParams.commodity || undefined
+            crop: activeCropName || undefined,
+            crop_id: activeCropId || undefined,
+            soil_type: soilType || undefined,
+            growth_stage: activeCrop?.growth_stage || undefined,
+            area_acres: activeCrop?.area_acres || undefined
           }
         },
         {
@@ -38,33 +57,71 @@ export default function Copilot() {
         }
       );
       
-      setMessages(prev => [...prev, { role: 'assistant', content: res.data.data.response.content, sources: res.data.data.response.sources }]);
+      if (res.data?.data?.response) {
+        setMessages(prev => [
+          ...prev, 
+          { 
+            role: 'assistant', 
+            content: res.data.data.response.content, 
+            sources: res.data.data.response.sources 
+          }
+        ]);
+      } else {
+        throw new Error("No response content");
+      }
     } catch (err) {
       console.error(err);
-      setMessages(prev => [...prev, { role: 'assistant', content: t("Sorry, I encountered an error connecting to the AI models.", language) }]);
+      setMessages(prev => [
+        ...prev, 
+        { 
+          role: 'assistant', 
+          content: t("Sorry, I encountered an error connecting to the AI models.", language) 
+        }
+      ]);
     } finally {
       setLoading(false);
     }
   };
 
+  const handleSubmit = (e) => {
+    e.preventDefault();
+    sendMessageWithText(input);
+  };
+
+  const handleChipClick = (chipText) => {
+    if (!loading) {
+      sendMessageWithText(chipText);
+    }
+  };
+
+  const currentCropName = activeCrop?.crop_name || farmParams.commodity || 'Wheat';
+
   return (
     <div className="max-w-4xl mx-auto flex flex-col bg-white rounded-xl border border-gray-200 shadow-sm" style={{ height: 'calc(100vh - 120px)' }}>
       {/* Chat Header */}
-      <div className="p-5 border-b border-gray-100 flex items-center justify-between bg-brand-light-green rounded-t-xl">
+      <div className="p-4 sm:p-5 border-b border-gray-100 flex items-center justify-between bg-brand-light-green rounded-t-xl">
         <div className="flex items-center gap-3">
           <div className="bg-brand-green text-white p-2 rounded-lg">
             <Leaf size={20} />
           </div>
           <div>
             <h2 className="font-bold text-brand-green">{t("Kisan AI Copilot", language)}</h2>
-            <p className="text-xs text-brand-green/80 font-medium">Powered by Sampurn Kisan Intelligence</p>
+            <p className="text-xs text-brand-green/80 font-medium">Context-Aware Agricultural Intelligence</p>
           </div>
         </div>
-        {location.state && (
-          <div className="text-xs font-bold text-brand-green border border-brand-green/30 bg-white px-3 py-1.5 rounded-full hidden md:block">
-            📍 {location.district}, {location.state} • 🌾 {farmParams.commodity}
-          </div>
-        )}
+        
+        <div className="flex items-center gap-2">
+          {activeCrop && (
+            <span className="text-xs font-bold text-brand-green border border-brand-green/30 bg-white px-3 py-1 rounded-full hidden sm:inline-flex items-center gap-1">
+              🌾 {activeCrop.crop_name} ({activeCrop.growth_stage || 'Active'})
+            </span>
+          )}
+          {location.state && (
+            <div className="text-xs font-bold text-brand-green border border-brand-green/30 bg-white px-3 py-1 rounded-full hidden md:block">
+              📍 {location.district}, {location.state}
+            </div>
+          )}
+        </div>
       </div>
 
       {/* Chat Messages */}
@@ -115,9 +172,37 @@ export default function Copilot() {
         )}
       </div>
 
+      {/* Suggested Quick Prompt Chips */}
+      <div className="px-4 py-2 bg-gray-50 border-t border-gray-100 flex items-center gap-2 overflow-x-auto text-xs">
+        <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider shrink-0 flex items-center gap-1">
+          <Sparkles size={12} className="text-brand-green" /> Quick Ask:
+        </span>
+        <button
+          type="button"
+          onClick={() => handleChipClick(`What fertilizer should I apply for my ${currentCropName}?`)}
+          className="px-2.5 py-1 bg-white hover:bg-emerald-50 text-gray-700 hover:text-emerald-800 border border-gray-200 rounded-lg whitespace-nowrap transition cursor-pointer"
+        >
+          Fertilizer for {currentCropName}
+        </button>
+        <button
+          type="button"
+          onClick={() => handleChipClick(`Is today suitable for spraying my ${currentCropName}?`)}
+          className="px-2.5 py-1 bg-white hover:bg-emerald-50 text-gray-700 hover:text-emerald-800 border border-gray-200 rounded-lg whitespace-nowrap transition cursor-pointer"
+        >
+          Spray Weather Check
+        </button>
+        <button
+          type="button"
+          onClick={() => handleChipClick(`What are the current mandi prices for ${currentCropName} in ${location.district}?`)}
+          className="px-2.5 py-1 bg-white hover:bg-emerald-50 text-gray-700 hover:text-emerald-800 border border-gray-200 rounded-lg whitespace-nowrap transition cursor-pointer"
+        >
+          Mandi Rate for {currentCropName}
+        </button>
+      </div>
+
       {/* Chat Input */}
       <div className="p-4 bg-white border-t border-gray-100 rounded-b-xl">
-        <form onSubmit={sendMessage} className="relative flex items-center">
+        <form onSubmit={handleSubmit} className="relative flex items-center">
           <input 
             type="text" 
             value={input} 
@@ -129,7 +214,7 @@ export default function Copilot() {
           <button 
             type="submit" 
             disabled={loading || !input.trim()} 
-            className="absolute right-2 p-2 bg-brand-green hover:bg-[#008f5a] disabled:bg-gray-300 text-white rounded-lg transition-colors"
+            className="absolute right-2 p-2 bg-brand-green hover:bg-[#008f5a] disabled:bg-gray-300 text-white rounded-lg transition-colors cursor-pointer"
           >
             <Send size={18} />
           </button>

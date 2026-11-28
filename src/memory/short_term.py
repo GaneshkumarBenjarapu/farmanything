@@ -21,34 +21,48 @@ class ShortTermMemory:
         # In-memory storage dictionary fallback
         self._memory_store: Dict[str, List[Dict[str, Any]]] = {}
 
-    async def get_recent_history(self, session_id: str) -> List[Dict[str, Any]]:
+    def _key(self, session_id: str, farmer_id: Optional[str] = None) -> str:
+        return f"{farmer_id}:{session_id}" if farmer_id else session_id
+
+    async def get_recent_history(
+        self, session_id: str, farmer_id: Optional[str] = None
+    ) -> List[Dict[str, Any]]:
         """
-        Retrieve sliding window turns for session.
+        Retrieve sliding window turns for session scoped to farmer.
         """
-        history = self._memory_store.get(session_id, [])
+        key = self._key(session_id, farmer_id)
+        history = self._memory_store.get(key, [])
         return history[-(self.max_turns * 2) :]
 
     async def append_turn(
-        self, session_id: str, user_query: str, assistant_response: str
+        self,
+        session_id: str,
+        user_query: str,
+        assistant_response: str,
+        farmer_id: Optional[str] = None,
     ) -> None:
         """
         Append user query and assistant response turn to short-term buffer.
         """
-        if session_id not in self._memory_store:
-            self._memory_store[session_id] = []
+        key = self._key(session_id, farmer_id)
+        if key not in self._memory_store:
+            self._memory_store[key] = []
 
-        turns = self._memory_store[session_id]
+        turns = self._memory_store[key]
         turns.append({"role": "user", "content": user_query})
         turns.append({"role": "assistant", "content": assistant_response})
 
         # Trim to max_turns sliding window
         max_messages = self.max_turns * 2
         if len(turns) > max_messages:
-            self._memory_store[session_id] = turns[-max_messages:]
+            self._memory_store[key] = turns[-max_messages:]
 
-    async def clear_session(self, session_id: str) -> None:
+    async def clear_session(
+        self, session_id: str, farmer_id: Optional[str] = None
+    ) -> None:
         """
         Clear session buffer.
         """
-        if session_id in self._memory_store:
-            del self._memory_store[session_id]
+        key = self._key(session_id, farmer_id)
+        if key in self._memory_store:
+            del self._memory_store[key]

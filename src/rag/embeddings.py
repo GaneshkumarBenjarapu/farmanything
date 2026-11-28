@@ -15,6 +15,9 @@ class EmbeddingManager:
     Supports fallback embedding calculation for offline unit testing environments.
     """
 
+    _cached_model = None
+    _cached_model_name = None
+
     def __init__(
         self,
         model_name: Optional[str] = None,
@@ -26,6 +29,11 @@ class EmbeddingManager:
         self._load_attempted = False
 
     def _load_model(self):
+        if EmbeddingManager._cached_model is not None and EmbeddingManager._cached_model_name == self.model_name:
+            self._model = EmbeddingManager._cached_model
+            self.vector_dimension = self._model.get_sentence_embedding_dimension()
+            return
+
         if not self._load_attempted:
             self._load_attempted = True
             import os
@@ -36,8 +44,15 @@ class EmbeddingManager:
                 from sentence_transformers import SentenceTransformer
 
                 logger.info(f"Loading SentenceTransformer model '{self.model_name}'...")
-                self._model = SentenceTransformer(self.model_name)
+                # First try loading cached weights locally without network roundtrips
+                try:
+                    self._model = SentenceTransformer(self.model_name, local_files_only=True)
+                except Exception:
+                    self._model = SentenceTransformer(self.model_name)
                 self.vector_dimension = self._model.get_sentence_embedding_dimension()
+                EmbeddingManager._cached_model = self._model
+                EmbeddingManager._cached_model_name = self.model_name
+                logger.info(f"Successfully loaded SentenceTransformer model '{self.model_name}' (dim={self.vector_dimension}).")
             except Exception as exc:
                 logger.warning(
                     f"SentenceTransformer load skipped or offline fallback active: {exc}. Using internal vectorizer."

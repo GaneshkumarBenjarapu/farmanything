@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useMemo } from 'react';
 import api from '../utils/api';
 
 const GlobalContext = createContext();
@@ -15,6 +15,10 @@ export function GlobalProvider({ children }) {
     }
   });
 
+  // Farmer Profile State
+  const [profile, setProfile] = useState(null);
+  const [profileLoading, setProfileLoading] = useState(false);
+
   // Location & Language
   const [location, setLocation] = useState(() => {
     if (user && user.state && user.district) {
@@ -22,13 +26,15 @@ export function GlobalProvider({ children }) {
     }
     return { state: 'Punjab', district: 'Ludhiana' };
   });
-  const [language, setLanguage] = useState('en');
+  const [language, setLanguage] = useState(() => {
+    return (user && user.preferred_language) || 'en';
+  });
 
   // Multi-Crop State
-  const [crops, setCrops] = useState(() => (user && user.crops) || []);
+  const [crops, setCrops] = useState([]);
   const [activeCropId, setActiveCropId] = useState('all');
 
-  // Shared Farm Parameters for models
+  // Shared Farm Parameters for AI models
   const [farmParams, setFarmParams] = useState({
     nitrogen: 40,
     phosphorus: 20,
@@ -56,8 +62,8 @@ export function GlobalProvider({ children }) {
     if (userData.state && userData.district) {
       setLocation({ state: userData.state, district: userData.district });
     }
-    if (userData.crops && userData.crops.length > 0) {
-      setCrops(userData.crops);
+    if (userData.preferred_language) {
+      setLanguage(userData.preferred_language);
     }
   };
 
@@ -67,26 +73,82 @@ export function GlobalProvider({ children }) {
     }
     setToken(null);
     setUser(null);
+    setProfile(null);
     setCrops([]);
     setActiveCropId('all');
     localStorage.removeItem('kisan_token');
     localStorage.removeItem('kisan_user');
   };
 
-  // Fetch crops from backend
-  const refreshCrops = useCallback(async () => {
-    if (!token) return;
+  // Fetch farmer profile from backend
+  const refreshProfile = useCallback(async () => {
+    if (!token) return null;
+    setProfileLoading(true);
     try {
-      const res = await api.get('/farmer/crops');
-      if (res.data && res.data.crops) {
-        setCrops(res.data.crops);
-        // Also update stored user
+      const res = await api.get('/farmer/profile');
+      if (res.data && res.data.profile) {
+        setProfile(res.data.profile);
+        if (res.data.profile.preferred_language) {
+          setLanguage(res.data.profile.preferred_language);
+        }
+        if (res.data.profile.farm?.state && res.data.profile.farm?.district) {
+          setLocation({
+            state: res.data.profile.farm.state,
+            district: res.data.profile.farm.district
+          });
+        }
+        return res.data.profile;
+      }
+    } catch (err) {
+      console.error("Error fetching farmer profile:", err);
+    } finally {
+      setProfileLoading(false);
+    }
+    return null;
+  }, [token]);
+
+  // Update farmer profile
+  const updateProfile = async (updateData) => {
+    try {
+      const res = await api.put('/farmer/profile', updateData);
+      if (res.data && res.data.profile) {
+        setProfile(res.data.profile);
+        if (res.data.profile.preferred_language) {
+          setLanguage(res.data.profile.preferred_language);
+        }
+        if (res.data.profile.farm?.state && res.data.profile.farm?.district) {
+          setLocation({
+            state: res.data.profile.farm.state,
+            district: res.data.profile.farm.district
+          });
+        }
         setUser(prev => {
           if (!prev) return prev;
-          const updated = { ...prev, crops: res.data.crops };
+          const updated = {
+            ...prev,
+            name: res.data.profile.name || prev.name,
+            preferred_language: res.data.profile.preferred_language || prev.preferred_language,
+            farm: res.data.profile.farm || prev.farm
+          };
           localStorage.setItem('kisan_user', JSON.stringify(updated));
           return updated;
         });
+        return { success: true, profile: res.data.profile, message: res.data.message };
+      }
+      return { success: false, error: "Failed to update profile" };
+    } catch (err) {
+      console.error("Error updating profile:", err);
+      return { success: false, error: err.response?.data?.detail || "Failed to update profile" };
+    }
+  };
+
+  // Fetch crops from backend (all statuses)
+  const refreshCrops = useCallback(async () => {
+    if (!token) return;
+    try {
+      const res = await api.get('/farmer/crops?status=all');
+      if (res.data && res.data.crops) {
+        setCrops(res.data.crops);
       }
     } catch (err) {
       console.error("Error fetching crops:", err);
@@ -98,38 +160,71 @@ export function GlobalProvider({ children }) {
     try {
       const res = await api.post('/farmer/crops', cropData);
       if (res.data && res.data.crop) {
-        setCrops(prev => [...prev, res.data.crop]);
-        setActiveCropId(res.data.crop.id);
-        return { success: true, crop: res.data.crop };
+        const createdCrop = res.data.crop;
+        setCrops(prev => [...prev, createdCrop]);
+        setActiveCropId(createdCrop.id || createdCrop.crop_id);
+        return { success: true, crop: createdCrop, message: res.data.message };
       }
+      return { success: false, error: "Failed to add crop" };
     } catch (err) {
       console.error("Error adding crop:", err);
       return { success: false, error: err.response?.data?.detail || "Failed to add crop" };
     }
   };
 
-  // Update a crop
+  // Update an existing crop
   const updateCrop = async (cropId, updateData) => {
     try {
       const res = await api.put(`/farmer/crops/${cropId}`, updateData);
       if (res.data && res.data.crop) {
-        setCrops(prev => prev.map(c => c.id === cropId ? res.data.crop : c));
-        return { success: true, crop: res.data.crop };
+        const updated = res.data.crop;
+        setCrops(prev => prev.map(c => (c.id === cropId || c.crop_id === cropId) ? updated : c));
+        return { success: true, crop: updated, message: res.data.message };
       }
+      return { success: false, error: "Failed to update crop" };
     } catch (err) {
       console.error("Error updating crop:", err);
       return { success: false, error: err.response?.data?.detail || "Failed to update crop" };
     }
   };
 
-  // Delete a crop
+  // Harvest an active crop
+  const harvestCrop = async (cropId, harvestData) => {
+    try {
+      const res = await api.post(`/farmer/crops/${cropId}/harvest`, harvestData);
+      if (res.data && res.data.crop) {
+        const harvested = res.data.crop;
+        setCrops(prev => prev.map(c => (c.id === cropId || c.crop_id === cropId) ? harvested : c));
+
+        // If the harvested crop was the active one, shift focus to another active crop
+        if (activeCropId === cropId) {
+          const remainingActive = crops.filter(
+            c => (c.id !== cropId && c.crop_id !== cropId) && c.status === 'active'
+          );
+          setActiveCropId(remainingActive.length > 0 ? (remainingActive[0].id || remainingActive[0].crop_id) : 'all');
+        }
+
+        // Refresh summary stats in profile
+        refreshProfile();
+
+        return { success: true, crop: harvested, message: res.data.message };
+      }
+      return { success: false, error: "Failed to record harvest" };
+    } catch (err) {
+      console.error("Error recording harvest:", err);
+      return { success: false, error: err.response?.data?.detail || "Failed to record harvest" };
+    }
+  };
+
+  // Delete / Archive a crop
   const deleteCrop = async (cropId) => {
     try {
       await api.delete(`/farmer/crops/${cropId}`);
-      setCrops(prev => prev.filter(c => c.id !== cropId));
+      setCrops(prev => prev.filter(c => c.id !== cropId && c.crop_id !== cropId));
       if (activeCropId === cropId) {
         setActiveCropId('all');
       }
+      refreshProfile();
       return { success: true };
     } catch (err) {
       console.error("Error deleting crop:", err);
@@ -137,16 +232,30 @@ export function GlobalProvider({ children }) {
     }
   };
 
-  // Select crop and automatically update farmParams for that crop
+  // Computed subsets
+  const activeCrops = useMemo(() => {
+    return crops.filter(c => c.status === 'active');
+  }, [crops]);
+
+  const harvestedCrops = useMemo(() => {
+    return crops.filter(c => c.status === 'harvested');
+  }, [crops]);
+
+  const activeCrop = useMemo(() => {
+    if (activeCropId === 'all') return null;
+    return activeCrops.find(c => c.id === activeCropId || c.crop_id === activeCropId) || null;
+  }, [activeCrops, activeCropId]);
+
+  // Select crop and automatically update farmParams for models
   const selectCrop = (cropId) => {
     setActiveCropId(cropId);
     if (cropId === 'all') return;
-    const found = crops.find(c => c.id === cropId);
+    const found = crops.find(c => c.id === cropId || c.crop_id === cropId);
     if (found) {
       setFarmParams(prev => ({
         ...prev,
         commodity: found.commodity || prev.commodity,
-        cropType: found.crop_type || found.commodity.toLowerCase(),
+        cropType: found.crop_type || (found.commodity ? found.commodity.toLowerCase() : prev.cropType),
         nitrogen: found.nitrogen !== undefined ? found.nitrogen : prev.nitrogen,
         phosphorus: found.phosphorus !== undefined ? found.phosphorus : prev.phosphorus,
         potassium: found.potassium !== undefined ? found.potassium : prev.potassium,
@@ -157,24 +266,23 @@ export function GlobalProvider({ children }) {
     }
   };
 
-  // Validate session on load
+  // Session validation and data preloading on load
   useEffect(() => {
     if (token) {
       api.get('/auth/me')
         .then(res => {
           if (res.data && res.data.user) {
             setUser(res.data.user);
-            if (res.data.user.crops) {
-              setCrops(res.data.user.crops);
-            }
           }
         })
         .catch(() => {
-          // Token expired or invalid
           logout();
         });
+
+      refreshProfile();
+      refreshCrops();
     }
-  }, [token]);
+  }, [token, refreshProfile, refreshCrops]);
 
   // Fetch weather when location changes
   useEffect(() => {
@@ -183,12 +291,12 @@ export function GlobalProvider({ children }) {
         setWeather(null);
         return;
       }
-      
+
       setWeatherLoading(true);
       try {
         const res = await api.get(`/weather?district=${location.district}&state=${location.state}`);
         setWeather(res.data);
-        
+
         if (res.data && res.data.Temperature !== undefined) {
           setFarmParams(prev => ({
             ...prev,
@@ -211,15 +319,23 @@ export function GlobalProvider({ children }) {
     token,
     login,
     logout,
+    profile,
+    profileLoading,
+    refreshProfile,
+    updateProfile,
     location,
     setLocation,
     language,
     setLanguage,
     crops,
+    activeCrops,
+    harvestedCrops,
     activeCropId,
+    activeCrop,
     selectCrop,
     addCrop,
     updateCrop,
+    harvestCrop,
     deleteCrop,
     refreshCrops,
     farmParams,

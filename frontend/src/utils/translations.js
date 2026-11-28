@@ -6,6 +6,7 @@ export const translations = {
     "Crop Recommendation": "Crop Recommendation",
     "Fertilizer Advisor": "Fertilizer Advisor",
     "Weather & Spray": "Weather & Spray",
+    "Crop Disease Doctor": "Crop Disease Doctor",
     "MARKET": "MARKET",
     "Mandi Prices": "Mandi Prices",
     "RESOURCES": "RESOURCES",
@@ -31,7 +32,19 @@ export const translations = {
     "Kisan AI Insight": "Kisan AI Insight",
     "No data available for this location.": "No data available for this location.",
     "Loading...": "Loading...",
-    "Please provide the required farm parameters.": "Please provide the required farm parameters."
+    "Please provide the required farm parameters.": "Please provide the required farm parameters.",
+    "Manage Crops": "Manage Crops",
+    "Farmer Profile": "Farmer Profile",
+    "ACCOUNT": "ACCOUNT",
+    "Personal Information": "Personal Information",
+    "Farm Information": "Farm Information",
+    "Land Details": "Land Details",
+    "Preferences": "Preferences",
+    "Active Crops": "Active Crops",
+    "Past Harvests": "Past Harvests",
+    "Record Harvest": "Record Harvest",
+    "Gross Revenue": "Gross Revenue",
+    "Register New Crop": "Register New Crop"
   },
   hi: {
     "OVERVIEW": "अवलोकन",
@@ -40,6 +53,7 @@ export const translations = {
     "Crop Recommendation": "फसल सिफारिश",
     "Fertilizer Advisor": "उर्वरक सलाहकार",
     "Weather & Spray": "मौसम और स्प्रे",
+    "Crop Disease Doctor": "फसल रोग पहचान",
     "MARKET": "बाजार",
     "Mandi Prices": "मंडी भाव",
     "RESOURCES": "संसाधन",
@@ -65,7 +79,19 @@ export const translations = {
     "Kisan AI Insight": "किसान एआई इनसाइट",
     "No data available for this location.": "इस स्थान के लिए कोई डेटा उपलब्ध नहीं है।",
     "Loading...": "लोड हो रहा है...",
-    "Please provide the required farm parameters.": "कृपया आवश्यक खेत पैरामीटर प्रदान करें।"
+    "Please provide the required farm parameters.": "कृपया आवश्यक खेत पैरामीटर प्रदान करें।",
+    "Manage Crops": "फसल प्रबंधन",
+    "Farmer Profile": "किसान प्रोफ़ाइल",
+    "ACCOUNT": "खाता",
+    "Personal Information": "व्यक्तिगत जानकारी",
+    "Farm Information": "खेत की जानकारी",
+    "Land Details": "भूमि विवरण",
+    "Preferences": "प्राथमिकताएं",
+    "Active Crops": "सक्रिय फसलें",
+    "Past Harvests": "पिछली फसल कटाई",
+    "Record Harvest": "कटाई दर्ज करें",
+    "Gross Revenue": "सकल राजस्व",
+    "Register New Crop": "नई फसल जोड़ें"
   }
 };
 
